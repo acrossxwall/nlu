@@ -1,0 +1,54 @@
+# --- Python 编译与缓存 ---
+__pycache__/
+*.py[cod]
+*$py.class
+*.pyo
+
+# --- 虚拟环境 / 依赖产物 ---
+.venv/
+venv/
+env/
+ENV/
+*.egg-info/
+.eggs/
+build/
+dist/
+
+# --- 编辑器与系统文件 ---
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# --- 测试与工具缓存 ---
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+coverage.xml
+
+# --- 日志 ---
+logs/
+*.log
+
+# --- 应用运行工件与大文件目录 ---
+artifacts/
+models/
+
+# 训练/上传数据目录：忽略实际数据
+# 保留模板（若存在）与占位符
+data/*
+!data/.gitkeep
+!data/template*.csv
+
+# --- 本地环境变量 ---
+.env
+.env.*
+
+# --- Node/前端（若后续加入）---
+node_modules/
+*.tsbuildinfo
+
+# --- Git 子模块 ---
+models/paraphrase-multilingual-MiniLM-L12-v2/

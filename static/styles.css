@@ -1,0 +1,6 @@
+/* 简洁的基础样式，页面已内联主要样式，此处保留以便扩展 */
+:root { color-scheme: light; }
+body { background: #ffffff; }
+a { color: #2563eb; text-decoration: none; }
+a:hover { text-decoration: underline; }
+

@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NLU 管理台</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang SC', 'Microsoft YaHei', sans-serif; margin: 24px; }
+    h1 { margin: 0 0 12px; }
+    .card { border: 1px solid #e5e7eb; border-radius: 8px; padding: 16px; margin-bottom: 16px; }
+    .row { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+    input[type="text"], input[type="number"], select { padding: 8px; border: 1px solid #cbd5e1; border-radius: 6px; }
+    input[type="file"] { padding: 6px; }
+    button { padding: 8px 14px; background: #2563eb; color: #fff; border: none; border-radius: 6px; cursor: pointer; }
+    button.secondary { background: #6b7280; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { border-bottom: 1px solid #e5e7eb; padding: 8px; text-align: left; }
+    .muted { color: #6b7280; }
+    .ok { color: #059669; font-weight: 600; }
+  </style>
+  </head>
+<body>
+  <h1>NLU 管理台</h1>
+  <p class="muted">工件目录：{{ artifacts_dir }}</p>
+
+  <div class="card">
+    <h3>上传语料（Excel .xlsx/.xls）</h3>
+    <form class="row" action="/ui/upload" method="post" enctype="multipart/form-data">
+      <input type="file" name="file" accept=".xlsx,.xls" required />
+      <button type="submit">上传</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <h3>训练模型</h3>
+    <form class="row" action="/ui/train" method="post">
+      <label>
+        选择语料：
+        <select name="filename" required>
+          {% for f in excels %}
+            <option value="{{ f }}">{{ f }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>
+        模型实例名称（可选，留空使用时间戳）：
+        <input type="text" name="instance_name" placeholder="例如：model_v1" />
+      </label>
+      <label>
+        阈值（可选）：
+        <input type="number" name="threshold" step="0.01" min="0" max="1" placeholder="默认 0.55" />
+      </label>
+      <label style="flex:1 1 320px">
+        Sentence-BERT模型名（可选）：
+        <input type="text" name="model_name" value="offline-tfidf" placeholder="sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2" />
+      </label>
+      <button type="submit">开始训练</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <h3>已上传语料</h3>
+    {% if excels|length == 0 %}
+      <p class="muted">暂无文件</p>
+    {% else %}
+      <table>
+        <thead>
+          <tr>
+            <th>文件名</th>
+            <th style="width:180px">操作</th>
+          </tr>
+        </thead>
+        <tbody>
+        {% for f in excels %}
+          <tr>
+            <td>{{ f }}</td>
+            <td>
+              <form action="/ui/delete" method="post" style="display:inline">
+                <input type="hidden" name="filename" value="{{ f }}" />
+                <button class="secondary" type="submit" onclick="return confirm('确认删除该语料？')">删除</button>
+              </form>
+            </td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <h3>已训练模型</h3>
+    {% if models|length == 0 %}
+      <p class="muted">暂无已训练的模型</p>
+    {% else %}
+      <table>
+        <thead>
+          <tr>
+            <th>模型实例名称</th>
+            <th>Sentence-BERT模型</th>
+            <th>模式</th>
+            <th>阈值</th>
+            <th>创建时间</th>
+          </tr>
+        </thead>
+        <tbody>
+        {% for m in models %}
+          <tr>
+            <td><strong>{{ m.name }}</strong></td>
+            <td>{{ m.model_name }}</td>
+            <td>{{ m.mode }}</td>
+            <td>{{ m.threshold }}</td>
+            <td>{{ m.created_at }}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <h3>预测测试</h3>
+    <form id="predictForm" class="row">
+      {% if models|length > 0 %}
+      <label>
+        选择模型（留空使用最新）：
+        <select name="model_instance_name" id="modelInstanceName">
+          <option value="">使用最新模型</option>
+          {% for m in models %}
+            <option value="{{ m.name }}">{{ m.name }} ({{ m.created_at }})</option>
+          {% endfor %}
+        </select>
+      </label>
+      {% endif %}
+      <input type="text" name="text" id="predictText" required placeholder="请输入要测试的文本" style="flex: 1 1 300px;" />
+      <button type="submit">测试</button>
+    </form>
+    <div id="predictResult" style="margin-top: 16px; display: none;">
+      <h4>预测结果：</h4>
+      <div id="predictResultContent"></div>
+    </div>
+  </div>
+
+  <script>
+    document.getElementById('predictForm').addEventListener('submit', async function(e) {
+      e.preventDefault();
+      const formData = new FormData(this);
+      const resultDiv = document.getElementById('predictResult');
+      const resultContent = document.getElementById('predictResultContent');
+      
+      resultContent.innerHTML = '<p>预测中...</p>';
+      resultDiv.style.display = 'block';
+      
+      try {
+        const response = await fetch('/predict', {
+          method: 'POST',
+          body: formData
+        });
+        
+        if (!response.ok) {
+          const error = await response.json();
+          throw new Error(error.detail || '预测失败');
+        }
+        
+        const data = await response.json();
+        let html = '<div style="background: #f3f4f6; padding: 12px; border-radius: 6px; margin-top: 8px;">';
+        html += `<p><strong>使用阈值：</strong>${data.threshold_used}</p>`;
+        html += '<h5>预测结果：</h5>';
+        
+        data.results.forEach((result, idx) => {
+          html += `<div style="margin-bottom: 16px; padding: 12px; background: white; border-radius: 4px; border-left: 4px solid ${result.passed_threshold ? '#059669' : '#dc2626'};">`;
+          html += `<p><strong>输入文本：</strong>${result.input_text}</p>`;
+          if (result.top_intent) {
+            html += `<p><strong>预测意图：</strong><span style="color: #059669; font-weight: 600;">${result.top_intent}</span> (置信度: ${result.top_score.toFixed(4)})</p>`;
+          } else {
+            html += `<p><strong>预测意图：</strong><span style="color: #dc2626;">未通过阈值</span> (最高分: ${result.top_score.toFixed(4)})</p>`;
+          }
+          if (result.candidates && result.candidates.length > 1) {
+            html += '<p><strong>候选意图：</strong></p><ul style="margin: 8px 0; padding-left: 20px;">';
+            result.candidates.forEach(candidate => {
+              html += `<li>${candidate.intent}: ${candidate.score.toFixed(4)}</li>`;
+            });
+            html += '</ul>';
+          }
+          html += '</div>';
+        });
+        
+        html += '</div>';
+        resultContent.innerHTML = html;
+      } catch (error) {
+        resultContent.innerHTML = `<p style="color: #dc2626;">错误：${error.message}</p>`;
+      }
+    });
+  </script>
+</body>
+</html>
+
+
